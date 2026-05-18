@@ -6,33 +6,60 @@ All notable changes to we-forge are documented in this file. Format follows
 
 ## [Unreleased]
 
+## [0.5.7] — 2026-05-18 | skill-suggest trigger #2 — semantic fallback hint for weak/empty BM25
+
+Closes the v0.5.5 ROI gap (planned as "🔜 #2: Async fallback from
+skill-suggest when top score < 5.0", never wired) that was surfaced
+2026-05-18 during a Habitat-telemetry session: substantive prompts that
+BM25 missed (short Korean prompts or weak token overlap with the
+canonical English skill descriptions) caused the LLM to accept "ECC
+매칭 없음" at face value and proceed with general work, silently
+bypassing the ECC marketplace ROI opportunity.
+
 ### Added
 
-- **skill-suggest trigger #2 — async fallback hint when BM25 is weak or empty**
-  (planned in v0.5.5, shipped now). Closes the gap surfaced 2026-05-18 where
-  substantive prompts that BM25 missed (typically short Korean prompts or
-  weak token overlap with the canonical English skill descriptions) caused
-  the LLM to accept "ECC 매칭 없음" at face value and proceed with general
-  work — silently bypassing the ECC marketplace ROI opportunity.
+- **Three-branch injection in `cli/skill_suggest/mod.rs` `run()`** under
+  `--inject` once the 15-char trivial-prompt guard has cleared:
 
-  Three branches in `rust/src/cli/skill_suggest/mod.rs` `run()` when
-  `--inject` is on AND the trivial-prompt guard cleared:
+      No match (BM25 empty)  →  emit a/b/c hint that nudges the LLM to
+                                either recall a fit semantically,
+                                escalate to `/find-skill <prompt>`
+                                (Haiku ~$0.001 LLM fallback), or
+                                explicitly classify as off-domain.
 
-      No match           → emit a/b/c hint:
-                           (a) 의미적으로 적합한 ECC 스킬 → announce + Skill()
-                           (b) 의미 추론 애매 → /find-skill <prompt>
-                           (c) 명백한 off-domain → "ECC 매칭 없음 — 일반 진행"
+      Weak match (top<5.0)   →  standard top-N injection PLUS a ⚠ banner
+                                warning the top is below the
+                                canary-watch pre-override baseline, and
+                                recommending `/find-skill` if candidates
+                                miss intent.
 
-      Weak match (<5.0)  → append ⚠ warning recommending /find-skill, but
-                           keep the top-N for the LLM to decide.
+      Strong match (≥5.0)    →  unchanged.
 
-      Strong match (≥5.0) → unchanged behavior.
+  The 5.0 threshold is the new module constant `WEAK_MATCH_THRESHOLD`,
+  matching the value already used later in the same function for the
+  synonym-candidate learning loop — the two weak-signal definitions are
+  kept in sync deliberately.
 
-  The 5.0 threshold is the constant `WEAK_MATCH_THRESHOLD` — same value
-  already used by the synonym-candidate learning loop (`canary-watch`
-  pre-override baseline was 5.12). Live verification with a real weak
-  prompt ("json 출력을 받았는데 어떻게 처리하지", top score 4.41) emits
-  the warning; a strong prompt ("PostgreSQL …", 19.4) does not.
+  Live-verified with four prompts:
+
+      off-domain Korean lunch question            → no-match branch fires
+      "json 출력 …" (top score 4.41)              → weak-match warning fires
+      "PostgreSQL query optimization …" (19.4)    → strong-match unchanged
+      trivial 14-char prompt                      → silent skip (guard intact)
+
+  `cargo test tokenizer` 9/9, `bash verify.sh` 22/22.
+
+### Migration
+
+This release affects the **UserPromptSubmit hook hot path only**. If your
+`~/.local/bin/we-forgectl` is the v0.5.6 binary, replace it to activate
+trigger #2 on your machine — the daemon (`we-forgectl daemon` process)
+does not need a restart since it doesn't call `skill-suggest` itself:
+
+    curl -fsSL https://github.com/EunCHanPark/we-forge/releases/download/v0.5.7/we-forgectl-${TRIPLE}.tar.gz | tar xz
+    sudo mv we-forgectl-* /usr/local/bin/we-forgectl     # or ~/.local/bin
+
+No agent / command / hook changes; no `~/.claude/` sync needed.
 
 ## [0.5.6] — 2026-05-16 | repo hygiene release — module split, tokenizer tests, regression rebase
 

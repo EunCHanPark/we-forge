@@ -26,10 +26,10 @@
 [CmdletBinding()]
 param(
     [string]$InstallDir       = "$env:USERPROFILE\.local\bin",
-    # Pinned to v0.5.6 explicitly. The release artifact at v0.5.6
+    # Pinned to v0.5.7 explicitly. The release artifact at v0.5.7
     # is the supported binary; bumping requires a deliberate Version override:
-    #   .\install.ps1 -Version v0.5.7
-    [string]$Version          = "v0.5.6",
+    #   .\install.ps1 -Version v0.5.8
+    [string]$Version          = "v0.5.7",
     [switch]$NoPathSetup,
     [switch]$NoServiceInstall,
     [switch]$EnableTelegram
