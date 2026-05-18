@@ -6,6 +6,34 @@ All notable changes to we-forge are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **skill-suggest trigger #2 — async fallback hint when BM25 is weak or empty**
+  (planned in v0.5.5, shipped now). Closes the gap surfaced 2026-05-18 where
+  substantive prompts that BM25 missed (typically short Korean prompts or
+  weak token overlap with the canonical English skill descriptions) caused
+  the LLM to accept "ECC 매칭 없음" at face value and proceed with general
+  work — silently bypassing the ECC marketplace ROI opportunity.
+
+  Three branches in `rust/src/cli/skill_suggest/mod.rs` `run()` when
+  `--inject` is on AND the trivial-prompt guard cleared:
+
+      No match           → emit a/b/c hint:
+                           (a) 의미적으로 적합한 ECC 스킬 → announce + Skill()
+                           (b) 의미 추론 애매 → /find-skill <prompt>
+                           (c) 명백한 off-domain → "ECC 매칭 없음 — 일반 진행"
+
+      Weak match (<5.0)  → append ⚠ warning recommending /find-skill, but
+                           keep the top-N for the LLM to decide.
+
+      Strong match (≥5.0) → unchanged behavior.
+
+  The 5.0 threshold is the constant `WEAK_MATCH_THRESHOLD` — same value
+  already used by the synonym-candidate learning loop (`canary-watch`
+  pre-override baseline was 5.12). Live verification with a real weak
+  prompt ("json 출력을 받았는데 어떻게 처리하지", top score 4.41) emits
+  the warning; a strong prompt ("PostgreSQL …", 19.4) does not.
+
 ## [0.5.6] — 2026-05-16 | repo hygiene release — module split, tokenizer tests, regression rebase
 
 A consolidation release surfaced by a `repo-scan` audit on 2026-05-16.

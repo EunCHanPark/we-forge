@@ -23,6 +23,16 @@ mod workflow;
 pub use rank::rank_top1;
 pub use tokenize::KO_EN_SYNONYMS;
 
+/// Score below which a BM25 match is considered weak enough that the LLM
+/// should be nudged toward the `skill-finder` semantic fallback agent rather
+/// than blindly trusting (or rejecting) the top-1 candidate.
+///
+/// 5.0 is the canary-watch baseline observed BEFORE the v0.5.3 description
+/// overrides landed. Anything below that range, in practice, is a weak match
+/// where the BM25 surface accidentally collides on one or two tokens but the
+/// semantic intent is unclear. Implements v0.5.5 trigger #2.
+const WEAK_MATCH_THRESHOLD: f64 = 5.0;
+
 pub fn run(prompt: &str, top_n: usize, inject: bool, log: bool, session_id: &str) -> Result<()> {
     let prompt = prompt.trim();
     if prompt.is_empty() { return Ok(()); }
@@ -65,11 +75,20 @@ pub fn run(prompt: &str, top_n: usize, inject: bool, log: bool, session_id: &str
         }
     }
     if inject {
+        let top_score = suggestions.first().map(|s| s.score).unwrap_or(0.0);
+        let weak_match = !suggestions.is_empty() && top_score < WEAK_MATCH_THRESHOLD;
+
         let mut lines = vec!["<system-reminder>".to_string()];
         if suggestions.is_empty() && workflows.is_empty() {
-            // No ECC match — inject explicit notice so Claude announces it.
-            lines.push("skill-suggest: 이 프롬프트에 매칭되는 ECC 스킬 없음.".to_string());
-            lines.push("작업 시작 전 반드시 한 줄 알림: \"ECC 매칭 없음 — 일반 진행\"".to_string());
+            // No BM25 match. The prompt cleared the 15-char trivial guard, so
+            // it's substantive — emit trigger #2 hint nudging the LLM toward
+            // semantic fallback rather than blindly accepting "no match".
+            lines.push("skill-suggest: BM25 매칭 없음 (substantive prompt).".to_string());
+            lines.push("".to_string());
+            lines.push("다음 중 하나 적용:".to_string());
+            lines.push("  (a) 의미적으로 적합한 ECC 스킬이 떠오르면 → \"💡 ECC: `<name>` 사용합니다.\" + Skill() 호출".to_string());
+            lines.push("  (b) 의미 추론이 애매하면 → `/find-skill <prompt>` 권유 (Haiku ~$0.001 의미 fallback)".to_string());
+            lines.push("  (c) 명백한 off-domain (운영 질문 / 메타 확인) → \"ECC 매칭 없음 — 일반 진행\" 한 줄 알림 후 작업".to_string());
         } else {
             if !suggestions.is_empty() {
                 lines.push(format!("we-forge skill-suggest: top {} ECC skills matched (IDF-weighted):", suggestions.len()));
@@ -78,6 +97,13 @@ pub fn run(prompt: &str, top_n: usize, inject: bool, log: bool, session_id: &str
                     lines.push(format!("{}. `{}` (score {}) — {}", i + 1, s.namespaced_slug, s.score, s.description));
                 }
                 lines.push("".to_string());
+                if weak_match {
+                    lines.push(format!(
+                        "⚠ Weak BM25 match (top score {:.2} < {:.1}). 후보가 의도와 맞으면 평소대로 사용; 의도와 어긋나 보이면 `/find-skill <prompt>` 권유 (Haiku ~$0.001 의미 fallback). 약한 매칭을 silently 수용하면 ECC ROI 기회를 흘릴 수 있음.",
+                        top_score, WEAK_MATCH_THRESHOLD
+                    ));
+                    lines.push("".to_string());
+                }
                 lines.push("매칭 스킬이 있으면: (1) \"💡 ECC: `<name>` 사용합니다.\" 한 줄 알림 후 (2) Skill() 호출 → 작업 진행. 해당 없으면: \"ECC 후보 있으나 무관 (<names>) — 일반 진행\" 한 줄 알림 후 작업.".to_string());
             }
             if !workflows.is_empty() {
