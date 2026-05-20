@@ -189,6 +189,18 @@ _NONSUGGESTABLE_EXACT = {
     "instinct-export",
     "instinct-status",
     "agent-sort",  # produces install plans, not problem-solving
+    # Meta/onboarding skills — explain ECC but don't solve user problems;
+    # users already running we-forge don't need these auto-suggested.
+    "ecc-guide",
+    "ecc-tools-cost-audit",
+    "automation-audit-ops",
+}
+
+# Plugin namespaces whose skills are not auto-suggested in coding sessions.
+# knowledge-work-plugins targets business ops (billing, logistics, compliance);
+# its tokens collide with common Korean words, producing systematic false positives.
+_NONSUGGESTABLE_NAMESPACES = {
+    "knowledge-work-plugins",
 }
 
 _NONSUGGESTABLE_PREFIXES = (
@@ -208,15 +220,18 @@ def _is_noncanonical(path: Path) -> bool:
     return any(seg in _NONCANONICAL_SEGMENTS for seg in path.parts)
 
 
-def _is_suggestable(slug: str, source: str) -> bool:
+def _is_suggestable(slug: str, source: str, plugin: str = "") -> bool:
     """Return False for operational/command skills that shouldn't auto-suggest.
 
     Rule: only `marketplace` source is suggestable, and the slug must not
-    appear in the exact-deny set or start with a deny prefix.
+    appear in the exact-deny set, start with a deny prefix, or belong to a
+    nonsuggestable plugin namespace.
     `learned`/`evolved`/`instinct` are user-private and might be experimental —
     keep them out of suggestions until promoted to marketplace.
     """
     if source != "marketplace":
+        return False
+    if plugin in _NONSUGGESTABLE_NAMESPACES:
         return False
     s = slug.lower()
     if s in _NONSUGGESTABLE_EXACT:
@@ -387,7 +402,7 @@ def _index_skill_md(path: Path, source: str) -> dict | None:
         "description": description[:400],
         "tokens": _tokenize(name + " " + description)[:_TOKEN_CAP],
         "source": source,
-        "suggestable": _is_suggestable(slug, source),
+        "suggestable": _is_suggestable(slug, source, plugin),
         "path": str(path),
     }
 

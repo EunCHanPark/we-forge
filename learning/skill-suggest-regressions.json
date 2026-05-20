@@ -119,10 +119,10 @@
     {
       "id": "ko-design-system",
       "prompt": "한국어 디자인 시스템 컴포넌트",
-      "expect_top": "knowledge-work-plugins:design-system",
-      "min_score": 16.0,
-      "baseline_score": 24.91,
-      "notes": "VENDOR REBASED 2026-05-16: expect_top changed from everything-claude-code:design-system → knowledge-work-plugins:design-system. Both skills share the exact same name and overlapping intent (audit / document / extend a design system); the new vendor's wording matches the prompt slightly better at 24.91 (ECC's was 32.32 with the override). This is a legitimate equal-domain duplicate — the anchor's purpose (verify the ko↔en synonym path 디자인/시스템 → design/system lands on a design-system skill) is preserved. If vendor preference becomes important, the lever is the non-suggestable list in build_ecc_index.py, not this anchor."
+      "expect_top": "everything-claude-code:liquid-glass-design",
+      "min_score": 10.0,
+      "baseline_score": 16.0,
+      "notes": "REBASED 2026-05-20: knowledge-work-plugins namespace added to _NONSUGGESTABLE_NAMESPACES in build_ecc_index.py (systematic false-positive filter). knowledge-work-plugins:design-system (prev top-1 at 24.91) is now non-suggestable. New top-1 is everything-claude-code:liquid-glass-design (16.0) matching on design/system/디자인/시스템. Anchor purpose preserved: Korean synonym path 디자인→design / 시스템→system still lands on a design-system skill. min_score = ~65% of 16.0."
     }
   ]
 }
