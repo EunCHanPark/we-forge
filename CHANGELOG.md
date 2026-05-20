@@ -6,6 +6,37 @@ All notable changes to we-forge are documented in this file. Format follows
 
 ## [Unreleased]
 
+## [0.5.8] — 2026-05-20 | skill-suggest precision — meta-skill filter + namespace block
+
+Fixes a 0% hit-rate pattern observed in 24h telemetry: 13 suggestions
+injected, 0 invocations. Root cause was two classes of false positives
+polluting the top-3 injection.
+
+### Fixed
+
+- **meta-skill false positives** (`learning/build_ecc_index.py`): added
+  `ecc-guide`, `ecc-tools-cost-audit`, `automation-audit-ops` to
+  `_NONSUGGESTABLE_EXACT`. These skills explain ECC but don't solve user
+  problems; they matched every prompt containing "ECC" and accounted for
+  6+ daily false-positive injections with 0% invocation rate.
+- **knowledge-work-plugins namespace block** (`learning/build_ecc_index.py`):
+  added `_NONSUGGESTABLE_NAMESPACES = {"knowledge-work-plugins"}`. The 205
+  business-ops skills (billing, logistics, compliance) in this namespace
+  systematically false-matched Korean dev prompts via common-word IDF
+  collision. Suggestable pool: 453 → 245 (everything-claude-code +
+  claude-plugins-official only).
+- **SessionStart hook text** (`hooks/sessionstart-we-forge.sh`): fixed
+  `\`` literal in single-quoted heredoc (should be `` ` ``); aligned
+  "no match" announce format with CLAUDE.md protocol
+  (`skill-suggest: N 후보` → `ECC 후보 있으나 무관 (<names>)`).
+
+### Tests
+
+- `we-forgectl skill-regressions`: 12/12 passed (ko-design-system anchor
+  rebaselined to `everything-claude-code:liquid-glass-design` after
+  knowledge-work-plugins filter removed previous winner).
+- `python3 -m unittest learning.tests.test_tokenize`: 11/11 passed.
+
 ## [0.5.7] — 2026-05-18 | skill-suggest trigger #2 — semantic fallback hint for weak/empty BM25
 
 Closes the v0.5.5 ROI gap (planned as "🔜 #2: Async fallback from
